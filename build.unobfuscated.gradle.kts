@@ -5,23 +5,31 @@
 // build anchor rather than one jar with a wide range.
 plugins {
     id("dev.kikugie.stonecutter")
-    id("net.fabricmc.fabric-loom") version "1.17.17"
-    id("me.modmuss50.mod-publish-plugin") version "0.8.4"
+    id("net.fabricmc.fabric-loom") version "1.20.2"
+    id("me.modmuss50.mod-publish-plugin") version "2.2.1"
 }
 
 data class Unobf(
     val modmenu: String,
     val fabricApi: String,
-    val depends: String,
     val gameVersions: List<String>,
-)
+    // Whether Quilt Loader has a build for these game versions (meta.quiltmc.org).
+    val quilt: Boolean,
+) {
+    // Derived from the list above, never hand-written.
+    val depends: String get() = ">=${gameVersions.first()} <=${gameVersions.last()}"
+}
 
 val mcVersion = stonecutter.current.version
 val u = when (mcVersion) {
-    "26.1.2" -> Unobf("18.0.0", "0.155.2+26.1.2", ">=26.1 <26.2",
-        listOf("26.1", "26.1.1", "26.1.2"))
-    "26.2" -> Unobf("20.0.1", "0.155.2+26.2", ">=26.2 <27",
-        listOf("26.2"))
+    "26.1.2" -> Unobf("18.0.0", "0.155.5+26.1.2",
+        listOf("26.1", "26.1.1", "26.1.2"), quilt = true)
+    "26.2" -> Unobf("20.0.5", "0.161.2+26.2",
+        listOf("26.2"), quilt = true)
+    "26.3" -> Unobf("21.0.3", "0.170.0+26.3",
+        listOf("26.3"), quilt = true)
+    "26.4.1" -> Unobf("22.0.0-rc.3", "0.170.1+26.4.1",
+        listOf("26.4", "26.4.1"), quilt = false)
     else -> error("Unconfigured unobfuscated version: $mcVersion")
 }
 val javaVersion = 25
@@ -54,6 +62,8 @@ fabricApi {
         eula = true
     }
 }
+// Loom leaves runGameTest detached from `build`: without this the tests are only compiled.
+tasks.named("check") { dependsOn("runGameTest") }
 dependencies {
     "gametestImplementation"("net.fabricmc.fabric-api:fabric-api:${u.fabricApi}")
 }
@@ -71,6 +81,25 @@ tasks.processResources {
         expand(props)
     }
 }
+
+// The jar claims a band of patches; describe that claim next to it, so scripts/verify_compat.py
+// and scripts/smoke_server.py prove every claimed version instead of trusting the list.
+val writeCompatManifest by tasks.registering {
+    val jarFile = tasks.named<AbstractArchiveTask>("jar").flatMap { it.archiveFile }
+    val manifest = layout.buildDirectory.file("compat.json")
+    val anchor = mcVersion
+    val claimed = u.gameVersions
+    inputs.property("claimed", claimed)
+    inputs.property("jar", jarFile.map { it.asFile.absolutePath })
+    outputs.file(manifest)
+    doLast {
+        val versions = claimed.joinToString(", ") { "\"$it\"" }
+        manifest.get().asFile.writeText(
+            """{"jar": "${jarFile.get().asFile.invariantSeparatorsPath}", "anchor": "$anchor", "minecraft": [$versions]}""" + "\n",
+        )
+    }
+}
+tasks.named("assemble") { dependsOn(writeCompatManifest) }
 
 // NeoForge entrypoint lives in the shared tree but must not compile here (Fabric).
 tasks.named<JavaCompile>("compileJava") {
@@ -100,7 +129,9 @@ publishMods {
     changelog.set("See the GitHub release notes: https://github.com/iSlavok/Friendly-Phantoms/releases")
     type.set(me.modmuss50.mpp.ReleaseType.STABLE)
     modLoaders.add("fabric")
-    displayName.set("Friendly Phantoms ${property("mod_version")} (MC $mcVersion)")
+    if (u.quilt) modLoaders.add("quilt")
+    val loaders = if (u.quilt) "Fabric/Quilt" else "Fabric"
+    displayName.set("Friendly Phantoms ${property("mod_version")} ($loaders, MC $mcVersion)")
 
     modrinth {
         projectId.set(providers.gradleProperty("modrinth_id"))
