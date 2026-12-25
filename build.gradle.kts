@@ -1,7 +1,7 @@
 plugins {
     id("dev.kikugie.stonecutter")
-    id("fabric-loom") version "1.17.17"
-    id("me.modmuss50.mod-publish-plugin") version "0.8.4"
+    id("fabric-loom") version "1.20.2"
+    id("me.modmuss50.mod-publish-plugin") version "2.2.1"
 }
 
 // Per-version matrix. The mod source is shared across every version; only these
@@ -11,23 +11,25 @@ data class Mc(
     val yarn: String,
     val modmenu: String,
     val java: Int,
-    val depends: String,
     val gameVersions: List<String>,
     // Fabric API version for the gametest source set (null = no gametest on this anchor).
     val fapi: String? = null,
-)
+) {
+    // The fabric.mod.json range is derived from the list above, never hand-written.
+    val depends: String get() = ">=${gameVersions.first()} <=${gameVersions.last()}"
+}
 
 val mcVersion = stonecutter.current.version
 val mc = when (mcVersion) {
-    "1.18.2" -> Mc("1.18.2+build.4", "3.2.5", 17, ">=1.18 <1.19",
+    "1.18.2" -> Mc("1.18.2+build.4", "3.2.5", 17,
         listOf("1.18", "1.18.1", "1.18.2"), "0.77.0+1.18.2")
-    "1.19.4" -> Mc("1.19.4+build.2", "6.3.1", 17, ">=1.19 <1.20",
+    "1.19.4" -> Mc("1.19.4+build.2", "6.3.1", 17,
         listOf("1.19", "1.19.1", "1.19.2", "1.19.3", "1.19.4"), "0.87.2+1.19.4")
-    "1.20.4" -> Mc("1.20.4+build.3", "9.2.0", 17, ">=1.20 <1.20.5",
+    "1.20.4" -> Mc("1.20.4+build.3", "9.2.0", 17,
         listOf("1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4"), "0.97.3+1.20.4")
-    "1.20.6" -> Mc("1.20.6+build.3", "10.0.0", 21, ">=1.20.5 <1.21",
+    "1.20.6" -> Mc("1.20.6+build.3", "10.0.0", 21,
         listOf("1.20.5", "1.20.6"), "0.100.8+1.20.6")
-    "1.21.8" -> Mc("1.21.8+build.1", "15.0.2", 21, ">=1.21 <1.22",
+    "1.21.8" -> Mc("1.21.8+build.1", "15.0.2", 21,
         listOf("1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7",
             "1.21.8", "1.21.9", "1.21.10", "1.21.11"), "0.136.1+1.21.8")
     else -> error("Unconfigured Minecraft version: $mcVersion")
@@ -59,8 +61,8 @@ dependencies {
     modCompileOnly("com.terraformersmc:modmenu:${mc.modmenu}")
 }
 
-// Server gametest (Minecraft 1.20+). Directly verifies the mixin: a spawned phantom
-// must not be able to target players. Executed in CI.
+// Server gametest. Directly verifies the mixin: a spawned phantom must not be able to
+// target players. Part of `build`.
 mc.fapi?.let { fapiVersion ->
     fabricApi {
         configureTests {
@@ -72,6 +74,8 @@ mc.fapi?.let { fapiVersion ->
     dependencies {
         "modGametestImplementation"("net.fabricmc.fabric-api:fabric-api:$fapiVersion")
     }
+    // Loom leaves runGameTest detached from `build`: without this the tests are only compiled.
+    tasks.named("check") { dependsOn("runGameTest") }
 }
 
 // The NeoForge entrypoint and its metadata live in the shared tree but must not
@@ -106,10 +110,29 @@ java {
 }
 
 tasks.jar {
-    from("LICENSE") {
+    from(rootProject.file("LICENSE")) {
         rename { "${it}_${base.archivesName.get()}" }
     }
 }
+
+// The jar claims a band of patches; describe that claim next to it, so scripts/verify_compat.py
+// and scripts/smoke_server.py prove every claimed version instead of trusting the list.
+val writeCompatManifest by tasks.registering {
+    val jarFile = tasks.named<AbstractArchiveTask>("remapJar").flatMap { it.archiveFile }
+    val manifest = layout.buildDirectory.file("compat.json")
+    val anchor = mcVersion
+    val claimed = mc.gameVersions
+    inputs.property("claimed", claimed)
+    inputs.property("jar", jarFile.map { it.asFile.absolutePath })
+    outputs.file(manifest)
+    doLast {
+        val versions = claimed.joinToString(", ") { "\"$it\"" }
+        manifest.get().asFile.writeText(
+            """{"jar": "${jarFile.get().asFile.invariantSeparatorsPath}", "anchor": "$anchor", "minecraft": [$versions]}""" + "\n",
+        )
+    }
+}
+tasks.named("assemble") { dependsOn(writeCompatManifest) }
 
 // Publishing to Modrinth. GitHub releases are handled by the release workflow.
 // Requires: gradle property `modrinth_id` set to the project id, and env MODRINTH_TOKEN.

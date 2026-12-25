@@ -29,11 +29,11 @@ public class FriendlyPhantomsScreen extends Screen {
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
 		super.render(context, mouseX, mouseY, delta);
-		context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, this.height / 4, 0xFFFFFF);
+		context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, this.height / 4, 0xFFFFFFFF);
 		context.drawCenteredTextWithShadow(
 			this.textRenderer,
 			Text.literal("Phantoms will no longer attack you.").formatted(Formatting.GRAY),
-			this.width / 2, this.height / 4 + 24, 0xFFFFFF
+			this.width / 2, this.height / 4 + 24, 0xFFFFFFFF
 		);
 	}
 
