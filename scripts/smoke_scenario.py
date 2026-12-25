@@ -142,9 +142,16 @@ def scenario(ctx):
         ctx.ticks(10)
         bot.attack(identifier)
 
+    # Falling blocks: sand in caves far below the player starts to fall when chunks load.
+    others = ",".join(f"type=!minecraft:{kind}" for kind in
+                      ("player", "phantom", "item", "experience_orb", "falling_block"))
+
     def only_phantoms():
-        return not holds("entity @e[type=!minecraft:player,type=!minecraft:phantom,"
-                         "type=!minecraft:item,type=!minecraft:experience_orb]")
+        if not holds(f"entity @e[{others}]"):
+            return True
+        found = run(f"data get entity @e[{others},limit=1,sort=arbitrary]")
+        print(f"  {ctx.version}: also in the world: {found[:3000]}", flush=True)
+        return False
 
     bot = ctx.join(PLAYER)
     run("scoreboard objectives add probe dummy")
