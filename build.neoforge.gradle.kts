@@ -16,20 +16,19 @@ plugins {
 
 data class NeoF(
     val neoforge: String,
+    val depends: String,
     val gameVersions: List<String>,
     val java: Int,
     // Resource pack_format for this Minecraft version (for the mod's pack.mcmeta).
     val packFormat: Int,
-) {
-    // Maven version-range syntax, as neoforge.mods.toml expects; derived from the list above.
-    val depends: String get() = "[${gameVersions.first()},${gameVersions.last()}]"
-}
+)
 
 val mcVersion = stonecutter.current.version
 val nf = when (mcVersion) {
-    "1.20.6" -> NeoF("20.6.139",
+    // `depends` uses the Maven version-range syntax that neoforge.mods.toml expects.
+    "1.20.6" -> NeoF("20.6.139", "[1.20.5,1.21)",
         listOf("1.20.5", "1.20.6"), 21, 32)
-    "1.21.8" -> NeoF("21.8.54",
+    "1.21.8" -> NeoF("21.8.54", "[1.21,1.22)",
         listOf("1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6",
             "1.21.7", "1.21.8"), 21, 64)
     else -> error("Unconfigured NeoForge version: $mcVersion")
@@ -110,7 +109,7 @@ java {
 }
 
 tasks.jar {
-    from("LICENSE") {
+    from(rootProject.file("LICENSE")) {
         rename { "${it}_${base.archivesName.get()}" }
     }
 }
