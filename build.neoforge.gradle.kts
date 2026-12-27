@@ -10,8 +10,8 @@
 // listener instead of a mixin.
 plugins {
     id("dev.kikugie.stonecutter")
-    id("net.neoforged.moddev") version "2.0.141"
-    id("me.modmuss50.mod-publish-plugin") version "0.8.4"
+    id("net.neoforged.moddev") version "2.0.151"
+    id("me.modmuss50.mod-publish-plugin") version "2.2.1"
 }
 
 data class NeoF(
@@ -109,7 +109,7 @@ java {
 }
 
 tasks.jar {
-    from("LICENSE") {
+    from(rootProject.file("LICENSE")) {
         rename { "${it}_${base.archivesName.get()}" }
     }
 }
@@ -128,6 +128,9 @@ publishMods {
     modrinth {
         projectId.set(providers.gradleProperty("modrinth_id"))
         accessToken.set(providers.environmentVariable("MODRINTH_TOKEN"))
+        // Modrinth guesses when this is missing, and rejects projects over it. Server-side only;
+        // players can join without the mod.
+        environment.set(SERVER_ONLY)
         minecraftVersions.addAll(nf.gameVersions)
     }
 }

@@ -1,13 +1,9 @@
-# Publishes a release when a `v*` tag is pushed:
-#   1. builds every declared Minecraft version
-#   2. attaches all jars to a GitHub Release
-#   3. publishes each version to Modrinth (needs `modrinth_id` set in
-#      gradle.properties and the MODRINTH_TOKEN repository secret)
 name: release
+# Only a tag releases: v1.2.3 publishes 1.2.3. There is no manual trigger, because without a
+# tag it would publish the development version from gradle.properties.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,63 +11,43 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # JDK 25 so the unobfuscated 26+ anchors are included in the build; JDK 21
-      # for the server plugin's Java toolchain. JAVA_HOME points at the last (25).
-      - name: Set up JDK 21 & 25
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      # The last version listed becomes the default JDK. It has to be 25: the Gradle daemon
+      # is pinned to it and the 26.x versions cannot be built with anything older. 8 runs the
+      # Paper 1.13-1.16.5 test servers.
+      - uses: actions/setup-java@v4
         with:
           java-version: |
+            8
+            17
             21
             25
           distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      # Version comes from the tag (v1.0.2 -> 1.0.2), overriding mod_version.
-      # workflow_dispatch has no tag, so fall back to the gradle.properties default.
-      - name: Resolve version from tag
-        id: ver
+      # Gradle reads this as -Pmod_version (mod and plugin) in every step below.
+      - name: Take the version from the tag
         run: |
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            echo "arg=-Pmod_version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "arg=" >> "$GITHUB_OUTPUT"
-          fi
+          echo "ORG_GRADLE_PROJECT_mod_version=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      - name: Build all mod versions
-        run: ./gradlew assemble ${{ steps.ver.outputs.arg }} --stacktrace
+      # Builds the jars and tries them on real servers (NeoForge is only built: the server
+      # tests do not cover it). Nothing is published if it fails.
+      - run: scripts/check.sh --smoke
 
-      # The server plugin is a standalone build, not part of the mod version grid.
-      - name: Build plugin
-        run: ./gradlew -p plugin assemble ${{ steps.ver.outputs.arg }} --stacktrace
-
-      # softprops/action-gh-release has no exclude patterns, so stage only the
-      # loadable mod jars (drop *-sources.jar) and upload from there.
+      # softprops has no exclude patterns -> stage only the loadable (non-sources) jars.
       - name: Collect release jars
         run: |
-          mkdir -p release-jars
-          find versions -path '*/build/libs/*.jar' ! -name '*-sources.jar' -exec cp {} release-jars/ \;
-          find plugin/build/libs -name '*.jar' ! -name '*-sources.jar' -exec cp {} release-jars/ \;
+          mkdir release-jars
+          find versions plugin -path '*/build/libs/*.jar' ! -name '*-sources.jar' -exec cp {} release-jars/ \;
           ls -la release-jars
-
-      - name: GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           files: release-jars/*.jar
           fail_on_unmatched_files: true
           generate_release_notes: true
 
-      - name: Publish mods to Modrinth
-        env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-        run: ./gradlew publishMods ${{ steps.ver.outputs.arg }} --stacktrace
-
-      - name: Publish plugin to Modrinth
-        env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-        run: ./gradlew -p plugin publishMods ${{ steps.ver.outputs.arg }} --stacktrace
+      - run: ./gradlew publishMods --stacktrace
+      - run: ./gradlew -p plugin publishMods --stacktrace

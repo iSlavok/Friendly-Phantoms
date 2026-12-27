@@ -45,3 +45,7 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+# Byte-compiled helper scripts under scripts/
+__pycache__/
+*.pyc

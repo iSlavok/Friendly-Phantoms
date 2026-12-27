@@ -7,15 +7,31 @@ They still spawn and can be killed, so phantom membranes remain farmable.
 
 Ships as:
 
-- **Fabric / Quilt** mod — Minecraft 1.18.2 – 26.2 (the Fabric jar runs on Quilt).
-- **NeoForge** mod — Minecraft 1.20.6 and 1.21.8.
-- **Server plugin** — one jar for Bukkit / Spigot / Paper / Purpur / Folia (MC 1.13+).
+- **Fabric / Quilt** mod: Minecraft 1.18 - 26.4.1, one jar per band of versions.
+  Quilt Loader has no build for 26.4 yet, so those are Fabric only. Quilt itself is not tested.
+- **NeoForge** mod: Minecraft 1.20.5 - 1.20.6 and 1.21 - 1.21.8.
+- **Server plugin**: one Java 8 jar for Bukkit / Spigot / Paper / Purpur / Folia, 1.13 - 26.4.1.
+
+There are no commands and no settings. Paper by default already lets phantoms ignore players
+who slept recently (`phantoms-only-attack-insomniacs`); this protects everyone.
 
 The mods build from one shared source via
 [Stonecutter](https://stonecutter.kikugie.dev/) (Fabric with Fabric Loom,
-NeoForge with ModDevGradle). `./gradlew build` compiles every mod version
-(26+ needs JDK 25); the plugin is a standalone build (`./gradlew -p plugin build`).
-ModMenu is optional (Fabric only).
+NeoForge with ModDevGradle). ModMenu is optional (Fabric only).
+
+## Build and check
+
+Needs JDK 17, 21 and 25; the server tests of Paper 1.13 - 1.16.5 also need JDK 8.
+
+```
+./gradlew build            # every mod version, with game tests
+./gradlew -p plugin build  # the plugin, a standalone build
+scripts/check.sh           # both, plus a link check of every claimed Minecraft version
+scripts/check.sh --smoke   # the above, then a real server of every version with a scripted player
+```
+
+The link check and the server tests cover the Fabric mod and the plugin. NeoForge is only
+built: nothing here starts it on a server per version.
 
 ## Running locally
 
